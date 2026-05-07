@@ -19,10 +19,10 @@ def generate_launch_description():
                 description_file,
                 " ",
                 "alice_ur_type:=",
-                "ur3e",
+                "ur10e",
                 " ",
                 "bob_ur_type:=",
-                "ur5e",
+                "ur10e",
             ]
         ),
         value_type=str,

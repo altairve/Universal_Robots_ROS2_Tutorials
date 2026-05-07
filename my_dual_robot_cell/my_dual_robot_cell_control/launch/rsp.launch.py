@@ -12,6 +12,9 @@ def generate_launch_description():
     alice_robot_ip = LaunchConfiguration("alice_robot_ip")
     bob_robot_ip = LaunchConfiguration("bob_robot_ip")
 
+    alice_reverse_ip = LaunchConfiguration("alice_reverse_ip")
+    bob_reverse_ip = LaunchConfiguration("bob_reverse_ip")
+
     alice_use_mock_hardware = LaunchConfiguration("alice_use_mock_hardware")
     alice_mock_sensor_commands = LaunchConfiguration("alice_mock_sensor_commands")
     bob_use_mock_hardware = LaunchConfiguration("bob_use_mock_hardware")
@@ -39,6 +42,12 @@ def generate_launch_description():
             " ",
             "bob_robot_ip:=",
             bob_robot_ip,
+            " ",
+            "alice_reverse_ip:=",
+            alice_reverse_ip,
+            " ",
+            "bob_reverse_ip:=",
+            bob_reverse_ip,
             " ",
             "alice_ur_type:=",
             alice_ur_type,
@@ -119,6 +128,22 @@ def generate_launch_description():
             "bob_robot_ip",
             default_value="192.168.0.100",
             description="IP address by which bob can be reached.",
+        )
+    )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "alice_reverse_ip",
+            default_value="0.0.0.0",
+            description="IP address of the PC that alice should connect back to "
+            "(reverse interface). Set to the PC's IP on alice's subnet.",
+        )
+    )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "bob_reverse_ip",
+            default_value="0.0.0.0",
+            description="IP address of the PC that bob should connect back to "
+            "(reverse interface). Set to the PC's IP on bob's subnet.",
         )
     )
     declared_arguments.append(

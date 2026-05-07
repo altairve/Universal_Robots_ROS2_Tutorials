@@ -2,7 +2,12 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import AnyLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import (
+    Command,
+    FindExecutable,
+    LaunchConfiguration,
+    PathJoinSubstitution,
+)
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterFile
 from launch_ros.substitutions import FindPackageShare
@@ -15,6 +20,9 @@ def launch_setup():
 
     alice_robot_ip = LaunchConfiguration("alice_robot_ip")
     bob_robot_ip = LaunchConfiguration("bob_robot_ip")
+
+    alice_reverse_ip = LaunchConfiguration("alice_reverse_ip")
+    bob_reverse_ip = LaunchConfiguration("bob_reverse_ip")
 
     # General arguments
     controllers_file = LaunchConfiguration("controllers_file")
@@ -37,11 +45,69 @@ def launch_setup():
     bob_activate_joint_controller = LaunchConfiguration("bob_activate_joint_controller")
     bob_launch_dashboard_client = LaunchConfiguration("bob_launch_dashboard_client")
 
+    alice_kinematics_parameters_file = LaunchConfiguration("alice_kinematics_parameters_file")
+    bob_kinematics_parameters_file = LaunchConfiguration("bob_kinematics_parameters_file")
+
+    robot_description_content = Command(
+        [
+            PathJoinSubstitution([FindExecutable(name="xacro")]),
+            " ",
+            PathJoinSubstitution(
+                [
+                    FindPackageShare("my_dual_robot_cell_control"),
+                    "urdf",
+                    "my_dual_robot_cell_controlled.urdf.xacro",
+                ]
+            ),
+            " ",
+            "alice_robot_ip:=",
+            alice_robot_ip,
+            " ",
+            "bob_robot_ip:=",
+            bob_robot_ip,
+            " ",
+            "alice_reverse_ip:=",
+            alice_reverse_ip,
+            " ",
+            "bob_reverse_ip:=",
+            bob_reverse_ip,
+            " ",
+            "alice_ur_type:=",
+            alice_ur_type,
+            " ",
+            "bob_ur_type:=",
+            bob_ur_type,
+            " ",
+            "alice_use_mock_hardware:=",
+            alice_use_mock_hardware,
+            " ",
+            "bob_use_mock_hardware:=",
+            bob_use_mock_hardware,
+            " ",
+            "alice_kinematics_parameters_file:=",
+            alice_kinematics_parameters_file,
+            " ",
+            "bob_kinematics_parameters_file:=",
+            bob_kinematics_parameters_file,
+            " ",
+            "alice_mock_sensor_commands:=",
+            alice_mock_sensor_commands,
+            " ",
+            "bob_mock_sensor_commands:=",
+            bob_mock_sensor_commands,
+            " ",
+            "headless_mode:=",
+            headless_mode,
+        ]
+    )
+    robot_description = {"robot_description": robot_description_content}
+
     # Single controller manager comprising of controllers for both arms
     control_node = Node(
         package="controller_manager",
         executable="ros2_control_node",
         parameters=[
+            robot_description,
             LaunchConfiguration("update_rate_config_file"),
             ParameterFile(controllers_file, allow_substs=True),
             # We use the tf_prefix as substitution in there, so that's why we keep it as an
@@ -242,6 +308,8 @@ def launch_setup():
         launch_arguments={
             "alice_robot_ip": alice_robot_ip,
             "bob_robot_ip": bob_robot_ip,
+            "alice_reverse_ip": alice_reverse_ip,
+            "bob_reverse_ip": bob_reverse_ip,
             "alice_ur_type": alice_ur_type,
             "bob_ur_type": bob_ur_type,
         }.items(),
@@ -317,6 +385,48 @@ def generate_launch_description():
             "bob_robot_ip",
             default_value="192.168.57.100",
             description="IP address by which bob can be reached.",
+        )
+    )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "alice_reverse_ip",
+            default_value="0.0.0.0",
+            description="IP of the PC that alice should connect back to "
+            "(reverse interface). Set to PC's IP on alice's subnet.",
+        )
+    )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "bob_reverse_ip",
+            default_value="0.0.0.0",
+            description="IP of the PC that bob should connect back to "
+            "(reverse interface). Set to PC's IP on bob's subnet.",
+        )
+    )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "alice_kinematics_parameters_file",
+            default_value=PathJoinSubstitution(
+                [
+                    FindPackageShare("my_dual_robot_cell_control"),
+                    "config",
+                    "alice_calibration.yaml",
+                ]
+            ),
+            description="The calibration configuration of alice.",
+        )
+    )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "bob_kinematics_parameters_file",
+            default_value=PathJoinSubstitution(
+                [
+                    FindPackageShare("my_dual_robot_cell_control"),
+                    "config",
+                    "bob_calibration.yaml",
+                ]
+            ),
+            description="The calibration configuration of bob.",
         )
     )
 

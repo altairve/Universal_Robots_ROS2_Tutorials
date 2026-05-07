@@ -5,7 +5,7 @@
   <xacro:include
     filename="$(find my_dual_robot_cell_description)/urdf/my_dual_robot_cell_macro.xacro" />
   <!--The driver already provides a control tag for the UR arm, we can directly include-->
-  <xacro:include filename="$(find ur_robot_driver)/urdf/ur.ros2_control.xacro" />
+  <xacro:include filename="$(find ur_description)/urdf/ur.ros2_control.xacro" />
 
   <!--We need to specify the arguments used for parametrizing our description-->
   <xacro:arg name="alice_ur_type" default="ur3e" />
@@ -23,6 +23,7 @@
   <xacro:arg name="alice_use_mock_hardware" default="false" />
   <xacro:arg name="alice_mock_sensor_commands" default="false" />
   <xacro:arg name="alice_robot_ip" default="192.168.57.101" />
+  <xacro:arg name="alice_reverse_ip" default="0.0.0.0" />
   <xacro:arg name="alice_reverse_port" default="50006" />
   <xacro:arg name="alice_script_sender_port" default="50007" />
   <xacro:arg name="alice_script_command_port" default="50010" />
@@ -31,6 +32,7 @@
   <xacro:arg name="bob_use_mock_hardware" default="false" />
   <xacro:arg name="bob_mock_sensor_commands" default="false" />
   <xacro:arg name="bob_robot_ip" default="192.168.57.100" />
+  <xacro:arg name="bob_reverse_ip" default="0.0.0.0" />
   <xacro:arg name="bob_reverse_port" default="50001" />
   <xacro:arg name="bob_script_sender_port" default="50002" />
   <xacro:arg name="bob_script_command_port" default="50004" />
@@ -60,17 +62,24 @@
     <origin xyz="0 0 1" rpy="0 0 0" />
   </xacro:my_dual_robot_cell>
 
+  <xacro:property name="alice_kinematics_parameters_file" value="$(arg alice_kinematics_parameters_file)"/>
+  <xacro:property name="bob_kinematics_parameters_file" value="$(arg bob_kinematics_parameters_file)"/>
+
+  <xacro:property name="alice_kin_yaml" value="${xacro.load_yaml(alice_kinematics_parameters_file)}"/>
+  <xacro:property name="bob_kin_yaml" value="${xacro.load_yaml(bob_kinematics_parameters_file)}"/>
+  
   <xacro:ur_ros2_control
     name="alice"
     tf_prefix="alice_"
-    kinematics_parameters_file="$(arg alice_kinematics_parameters_file)"
+    hash_kinematics="${alice_kin_yaml['kinematics']['hash']}"
     robot_ip="$(arg alice_robot_ip)"
     script_filename="$(arg ur_script_filename)"
     output_recipe_filename="$(arg ur_output_recipe_filename)"
     input_recipe_filename="$(arg ur_input_recipe_filename)"
-    use_mock_hardware="$(arg alice_use_mock_hardware)"
-    mock_sensor_commands="$(arg alice_mock_sensor_commands)"
+    use_fake_hardware="$(arg alice_use_mock_hardware)"
+    fake_sensor_commands="$(arg alice_mock_sensor_commands)"
     headless_mode="$(arg headless_mode)"
+    reverse_ip="$(arg alice_reverse_ip)"
     reverse_port="$(arg alice_reverse_port)"
     script_sender_port="$(arg alice_script_sender_port)"
     script_command_port="$(arg alice_script_command_port)"
@@ -80,14 +89,15 @@
   <xacro:ur_ros2_control
     name="bob"
     tf_prefix="bob_"
-    kinematics_parameters_file="$(arg bob_kinematics_parameters_file)"
+    hash_kinematics="${bob_kin_yaml['kinematics']['hash']}"
     robot_ip="$(arg bob_robot_ip)"
     script_filename="$(arg ur_script_filename)"
     output_recipe_filename="$(arg ur_output_recipe_filename)"
     input_recipe_filename="$(arg ur_input_recipe_filename)"
-    use_mock_hardware="$(arg bob_use_mock_hardware)"
-    mock_sensor_commands="$(arg bob_mock_sensor_commands)"
+    use_fake_hardware="$(arg bob_use_mock_hardware)"
+    fake_sensor_commands="$(arg bob_mock_sensor_commands)"
     headless_mode="$(arg headless_mode)"
+    reverse_ip="$(arg bob_reverse_ip)"
     reverse_port="$(arg bob_reverse_port)"
     script_sender_port="$(arg bob_script_sender_port)"
     script_command_port="$(arg bob_script_command_port)"
