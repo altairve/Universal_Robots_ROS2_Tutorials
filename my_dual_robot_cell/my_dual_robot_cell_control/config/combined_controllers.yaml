@@ -71,7 +71,7 @@ alice_force_torque_sensor_broadcaster:
       - torque.x
       - torque.y
       - torque.z
-    frame_id: bob_tool0
+    frame_id: alice_tool0
     topic_name: alice_ft_data
 
 bob_force_torque_sensor_broadcaster:
