@@ -2,7 +2,7 @@ moveit_setup_assistant_config:
   urdf:
     package: my_dual_robot_cell_control
     relative_path: urdf/my_dual_robot_cell_controlled.urdf.xacro
-    xacro_args: alice_ur_type:=ur10e bob_ur_type:=ur10e alice_kinematics_parameters_file:=/home/ujwal-mowito/ur_tutorials/src/Universal_Robots_ROS2_Tutorials/my_dual_robot_cell/my_dual_robot_cell_control/config/alice_calibration.yaml bob_kinematics_parameters_file:=/home/ujwal-mowito/ur_tutorials/src/Universal_Robots_ROS2_Tutorials/my_dual_robot_cell/my_dual_robot_cell_control/config/bob_calibration.yaml
+    xacro_args: alice_ur_type:=ur10e bob_ur_type:=ur10e alice_kinematics_parameters_file:=/home/mowito/robotik_ws/src/Universal_Robots_ROS2_Tutorials/my_dual_robot_cell/my_dual_robot_cell_control/config/alice_calibration.yaml bob_kinematics_parameters_file:=/home/mowito/robotik_ws/src/Universal_Robots_ROS2_Tutorials/my_dual_robot_cell/my_dual_robot_cell_control/config/bob_calibration.yaml
   srdf:
     relative_path: config/my_dual_robot_cell.srdf
   package_settings:

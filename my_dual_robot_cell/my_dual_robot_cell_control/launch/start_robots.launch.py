@@ -11,6 +11,19 @@ from launch.substitutions import (
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterFile
 from launch_ros.substitutions import FindPackageShare
+from moveit_configs_utils import MoveItConfigsBuilder
+from ament_index_python.packages import get_package_share_directory
+import os
+import yaml
+def load_yaml(package_name, file_path):
+    package_path = get_package_share_directory(package_name)
+    absolute_file_path = os.path.join(package_path, file_path)
+    print(absolute_file_path)
+    try:
+        with open(absolute_file_path) as file:
+            return yaml.safe_load(file)
+    except OSError:  # parent of IOError, OSError *and* WindowsError where available
+        return None
 
 
 def launch_setup():
@@ -47,6 +60,11 @@ def launch_setup():
 
     alice_kinematics_parameters_file = LaunchConfiguration("alice_kinematics_parameters_file")
     bob_kinematics_parameters_file = LaunchConfiguration("bob_kinematics_parameters_file")
+
+    # Servo-specific arguments
+    alice_servo_config_file = LaunchConfiguration("alice_servo_config_file")
+    bob_servo_config_file = LaunchConfiguration("bob_servo_config_file")
+    launch_servo = LaunchConfiguration("launch_servo")
 
     robot_description_content = Command(
         [
@@ -102,7 +120,29 @@ def launch_setup():
     )
     robot_description = {"robot_description": robot_description_content}
 
-    # Single controller manager comprising of controllers for both arms
+    # MoveItConfigsBuilder provides robot_description_semantic (SRDF) and
+    # robot_description_kinematics (IK plugin config) from the MoveIt package.
+    # Adjust package_name and robot_name to match your MoveIt config package.
+    moveit_config = (
+        MoveItConfigsBuilder(
+            robot_name="my_dual_robot_cell",
+            package_name="my_dual_robot_cell_moveit_config",
+        )
+        .to_moveit_configs()
+    )
+
+    # Load per-arm servo YAMLs and wrap them under the moveit_servo namespace
+    # so servo_node_main picks them up correctly
+    alice_servo_yaml = load_yaml(
+        "my_dual_robot_cell_control", "config/alice_servo.yaml"
+    )
+    bob_servo_yaml = load_yaml(
+        "my_dual_robot_cell_control", "config/bob_servo.yaml"
+    )
+    alice_servo_params = {"moveit_servo": alice_servo_yaml}
+    bob_servo_params = {"moveit_servo": bob_servo_yaml}
+
+    # ── Single controller manager comprising controllers for both arms ──────
     control_node = Node(
         package="controller_manager",
         executable="ros2_control_node",
@@ -110,12 +150,11 @@ def launch_setup():
             robot_description,
             LaunchConfiguration("update_rate_config_file"),
             ParameterFile(controllers_file, allow_substs=True),
-            # We use the tf_prefix as substitution in there, so that's why we keep it as an
-            # argument for this launchfile
         ],
         output="screen",
     )
 
+    # ── Dashboard clients ────────────────────────────────────────────────────
     alice_dashboard_client_node = Node(
         package="ur_robot_driver",
         condition=IfCondition(alice_launch_dashboard_client)
@@ -140,6 +179,7 @@ def launch_setup():
         parameters=[{"robot_ip": bob_robot_ip}],
     )
 
+    # ── URScript interfaces ──────────────────────────────────────────────────
     alice_urscript_interface = Node(
         package="ur_robot_driver",
         executable="urscript_interface",
@@ -158,6 +198,7 @@ def launch_setup():
         condition=UnlessCondition(bob_use_mock_hardware),
     )
 
+    # ── Controller stopper nodes ─────────────────────────────────────────────
     alice_controller_stopper_node = Node(
         package="ur_robot_driver",
         executable="controller_stopper_node",
@@ -208,6 +249,7 @@ def launch_setup():
         ],
     )
 
+    # ── RViz ─────────────────────────────────────────────────────────────────
     rviz_node = Node(
         package="rviz2",
         condition=IfCondition(launch_rviz),
@@ -217,7 +259,64 @@ def launch_setup():
         arguments=["-d", rviz_config_file],
     )
 
-    # Spawn controllers
+    # ── MoveIt Servo nodes ───────────────────────────────────────────────────
+    #
+    # Each servo_node runs in its own namespace so their topics/services don't
+    # collide:
+    #   /alice/servo_node/delta_twist_cmds   ← twist commands for alice
+    #   /bob/servo_node/delta_twist_cmds     ← twist commands for bob
+    #
+    # The servo config YAML must set:
+    #   move_group_name:          alice_arm   # (or bob_arm)
+    #   command_out_topic:        /alice_scaled_joint_trajectory_controller/joint_trajectory
+    #   joint_topic:              /joint_states
+    #   status_topic:             ~/status
+    #   command_in_type:          "speed_units"   # or "unitless"
+    #
+    # Both nodes share the same robot_description and planning_scene_monitor
+    # from the global MoveIt context — pass robot_description explicitly so
+    # servo can build its own KinematicsPlugin without a separate move_group.
+    alice_servo_node = Node(
+        package="moveit_servo",
+        executable="servo_node_main",
+        name="servo_node",
+        namespace="alice",
+        output="screen",
+        condition=IfCondition(launch_servo),
+        parameters=[
+            moveit_config.robot_description,                # URDF
+            moveit_config.robot_description_semantic,       # SRDF
+            moveit_config.robot_description_kinematics,     # kinematics.yaml (IK plugin)
+            alice_servo_params,                             # alice moveit_servo config
+        ],
+        remappings=[
+            # Servo reads joint states from the global joint_state_broadcaster
+            ("joint_states", "/joint_states"),
+            # Planning scene comes from the global move_group (if running)
+            ("/monitored_planning_scene", "/monitored_planning_scene"),
+        ],
+    )
+
+    bob_servo_node = Node(
+        package="moveit_servo",
+        executable="servo_node_main",
+        name="servo_node",
+        namespace="bob",
+        output="screen",
+        condition=IfCondition(launch_servo),
+        parameters=[
+            moveit_config.robot_description,                # URDF
+            moveit_config.robot_description_semantic,       # SRDF
+            moveit_config.robot_description_kinematics,     # kinematics.yaml (IK plugin)
+            bob_servo_params,                               # bob moveit_servo config
+        ],
+        remappings=[
+            ("joint_states", "/joint_states"),
+            ("/monitored_planning_scene", "/monitored_planning_scene"),
+        ],
+    )
+
+    # ── Controller spawners ──────────────────────────────────────────────────
     def controller_spawner(controllers, active=True):
         inactive_flags = ["--inactive"] if not active else []
         return Node(
@@ -251,7 +350,7 @@ def launch_setup():
         controller_spawner(controllers_inactive, active=False)
     ]
 
-    # There may be other controllers of the joints, but this is the initially-started one
+    # ── Initial joint controller spawners ────────────────────────────────────
     alice_initial_joint_controller_spawner_started = Node(
         package="controller_manager",
         executable="spawner",
@@ -303,6 +402,7 @@ def launch_setup():
         condition=UnlessCondition(bob_activate_joint_controller),
     )
 
+    # ── Robot state publisher (description) ──────────────────────────────────
     rsp = IncludeLaunchDescription(
         AnyLaunchDescriptionSource(description_launchfile),
         launch_arguments={
@@ -325,6 +425,10 @@ def launch_setup():
         bob_urscript_interface,
         rsp,
         rviz_node,
+        # MoveIt Servo
+        alice_servo_node,
+        bob_servo_node,
+        # Joint controller spawners
         alice_initial_joint_controller_spawner_stopped,
         bob_initial_joint_controller_spawner_stopped,
         alice_initial_joint_controller_spawner_started,
@@ -336,21 +440,15 @@ def launch_setup():
 
 def generate_launch_description():
     declared_arguments = []
-    # UR specific arguments
+
+    # ── UR-specific arguments ────────────────────────────────────────────────
     declared_arguments.append(
         DeclareLaunchArgument(
             "alice_ur_type",
             description="Type/series of used UR robot.",
             choices=[
-                "ur3",
-                "ur3e",
-                "ur5",
-                "ur5e",
-                "ur10",
-                "ur10e",
-                "ur16e",
-                "ur20",
-                "ur30",
+                "ur3", "ur3e", "ur5", "ur5e",
+                "ur10", "ur10e", "ur16e", "ur20", "ur30",
             ],
             default_value="ur3e",
         )
@@ -360,15 +458,8 @@ def generate_launch_description():
             "bob_ur_type",
             description="Type/series of used UR robot.",
             choices=[
-                "ur3",
-                "ur3e",
-                "ur5",
-                "ur5e",
-                "ur10",
-                "ur10e",
-                "ur16e",
-                "ur20",
-                "ur30",
+                "ur3", "ur3e", "ur5", "ur5e",
+                "ur10", "ur10e", "ur16e", "ur20", "ur30",
             ],
             default_value="ur5e",
         )
@@ -430,7 +521,7 @@ def generate_launch_description():
         )
     )
 
-    # General arguments
+    # ── General arguments ────────────────────────────────────────────────────
     declared_arguments.append(
         DeclareLaunchArgument(
             "controllers_file",
@@ -477,7 +568,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "alice_mock_sensor_commands",
             default_value="false",
-            description="Enable mock command interfaces for alice's sensors used for simple simulations. "
+            description="Enable mock command interfaces for alice's sensors. "
             "Used only if 'use_mock_hardware' parameter is true.",
         )
     )
@@ -485,7 +576,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "bob_mock_sensor_commands",
             default_value="false",
-            description="Enable mock command interfaces for bob's sensors used for simple simulations. "
+            description="Enable mock command interfaces for bob's sensors. "
             "Used only if 'use_mock_hardware' parameter is true.",
         )
     )
@@ -507,32 +598,36 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "alice_initial_joint_controller",
             default_value="alice_scaled_joint_trajectory_controller",
-            description="Initially loaded robot controller for the alice robot arm.",
+            description="Initially loaded robot controller for alice.",
         )
     )
     declared_arguments.append(
         DeclareLaunchArgument(
             "bob_initial_joint_controller",
             default_value="bob_scaled_joint_trajectory_controller",
-            description="Initially loaded robot controller for the bob robot arm.",
+            description="Initially loaded robot controller for bob.",
         )
     )
     declared_arguments.append(
         DeclareLaunchArgument(
             "alice_activate_joint_controller",
             default_value="true",
-            description="Activate loaded joint controller for the alice robot arm.",
+            description="Activate loaded joint controller for alice.",
         )
     )
     declared_arguments.append(
         DeclareLaunchArgument(
             "bob_activate_joint_controller",
             default_value="true",
-            description="Activate loaded joint controller for the bob robot arm.",
+            description="Activate loaded joint controller for bob.",
         )
     )
     declared_arguments.append(
-        DeclareLaunchArgument("launch_rviz", default_value="true", description="Launch RViz?")
+        DeclareLaunchArgument(
+            "launch_rviz",
+            default_value="true",
+            description="Launch RViz?",
+        )
     )
     declared_arguments.append(
         DeclareLaunchArgument(
@@ -547,17 +642,16 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "alice_launch_dashboard_client",
             default_value="true",
-            description="Launch Dashboard Client?",
+            description="Launch Dashboard Client for alice?",
         )
     )
     declared_arguments.append(
         DeclareLaunchArgument(
             "bob_launch_dashboard_client",
             default_value="true",
-            description="Launch Dashboard Client?",
+            description="Launch Dashboard Client for bob?",
         )
     )
-
     declared_arguments.append(
         DeclareLaunchArgument(
             name="update_rate_config_file",
@@ -573,4 +667,40 @@ def generate_launch_description():
             ],
         )
     )
+
+    # ── MoveIt Servo arguments ───────────────────────────────────────────────
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "launch_servo",
+            default_value="true",
+            description="Launch MoveIt Servo nodes for both arms?",
+        )
+    )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "alice_servo_config_file",
+            default_value=PathJoinSubstitution(
+                [
+                    FindPackageShare("my_dual_robot_cell_control"),
+                    "config",
+                    "alice_servo.yaml",
+                ]
+            ),
+            description="MoveIt Servo configuration YAML for alice.",
+        )
+    )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "bob_servo_config_file",
+            default_value=PathJoinSubstitution(
+                [
+                    FindPackageShare("my_dual_robot_cell_control"),
+                    "config",
+                    "bob_servo.yaml",
+                ]
+            ),
+            description="MoveIt Servo configuration YAML for bob.",
+        )
+    )
+
     return LaunchDescription(declared_arguments + launch_setup())
