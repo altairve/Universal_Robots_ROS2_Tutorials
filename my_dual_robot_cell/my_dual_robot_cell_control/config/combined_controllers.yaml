@@ -21,6 +21,12 @@ controller_manager:
     bob_force_torque_sensor_broadcaster:
       type: force_torque_sensor_broadcaster/ForceTorqueSensorBroadcaster
 
+    alice_tcp_pose_broadcaster:
+      type: pose_broadcaster/PoseBroadcaster
+
+    bob_tcp_pose_broadcaster:
+      type: pose_broadcaster/PoseBroadcaster
+
     alice_joint_trajectory_controller:
       type: joint_trajectory_controller/JointTrajectoryController
 
@@ -86,6 +92,20 @@ bob_force_torque_sensor_broadcaster:
       - torque.z
     frame_id: bob_tool0
     topic_name: bob_ft_data
+
+alice_tcp_pose_broadcaster:
+  ros__parameters:
+    frame_id: alice_base
+    pose_name: alice_tcp_pose
+    tf:
+      child_frame_id: alice_tool0_controller
+
+bob_tcp_pose_broadcaster:
+  ros__parameters:
+    frame_id: bob_base
+    pose_name: bob_tcp_pose
+    tf:
+      child_frame_id: bob_tool0_controller
 
 
 alice_joint_trajectory_controller:

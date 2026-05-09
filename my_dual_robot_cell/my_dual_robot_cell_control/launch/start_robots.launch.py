@@ -219,6 +219,8 @@ def launch_setup():
                     "bob_force_torque_sensor_broadcaster",
                     "alice_speed_scaling_state_broadcaster",
                     "bob_speed_scaling_state_broadcaster",
+                    "alice_tcp_pose_broadcaster",
+                    "bob_tcp_pose_broadcaster",
                 ]
             },
         ],
@@ -244,6 +246,8 @@ def launch_setup():
                     "bob_force_torque_sensor_broadcaster",
                     "alice_speed_scaling_state_broadcaster",
                     "bob_speed_scaling_state_broadcaster",
+                    "alice_tcp_pose_broadcaster",
+                    "bob_tcp_pose_broadcaster",
                 ]
             },
         ],
@@ -340,6 +344,8 @@ def launch_setup():
         "bob_speed_scaling_state_broadcaster",
         "alice_force_torque_sensor_broadcaster",
         "bob_force_torque_sensor_broadcaster",
+        "alice_tcp_pose_broadcaster",
+        "bob_tcp_pose_broadcaster",
     ]
     controllers_inactive = [
         "alice_forward_position_controller",
